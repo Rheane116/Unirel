@@ -9,7 +9,7 @@ import sys
 
 logger = transformers.utils.logging.get_logger(__name__)
 
-def calclulate_f1(statics_dict, prefix=""):
+def calculate_f1(statics_dict, prefix=""):
     """
     Calculate the prec, recall and f1-score for the given state dict.
     The state dict contains predict_num, golden_num, correct_num.
@@ -55,7 +55,7 @@ def get_span_att(span_pred, token_len):
         h2_span[s].append((s,e))
     return  h2_span, t2_span
 
-def get_e2r(e2r_pred, token_len):
+def get_e2r(e2r_pred, token_len):   # e2r_pred的shape:[num_samples, seq_len, seq_len]   # token_len去掉了[cls]和[sep]（2个token）
     """
     Extract entity-relation (subject-relation) and entity-entity interactions from given Attention Matrix.
     Only Extract the upper-right triangle, so should input transpose of the original
@@ -63,7 +63,7 @@ def get_e2r(e2r_pred, token_len):
     """
     e2r = {}
     tok_tok = set()
-    e_va = np.where(e2r_pred == 1)
+    e_va = np.where(e2r_pred == 1)  # e_va[0] 包含所有行索引，e_va[1] 包含所有列索引
     for h, r in zip(e_va[0], e_va[1]):
         h = int(h)
         r = int(r)            
@@ -211,20 +211,20 @@ def unirel_extractor(tokenizer,
             "pred_spo_span_list": list(pred_spo_span_list),
             "gold_spo_span_list": list(spo_span_list),
         })
-    # print(calclulate_f1(state_dict))
-    all_metirc_results = calclulate_f1(state_dict, 'all')
-    print(f"\nall:  {state_dict} \n {calclulate_f1(state_dict, 'all')}")
-    print(f"\ne2e:  {e2e_state_dict} \n {calclulate_f1(e2e_state_dict, 'e2e')}")
-    print(f"\nh2r:  {h2r_state_dict} \n {calclulate_f1(h2r_state_dict, 'h2r')}")
-    print(f"\nt2r:  {t2r_state_dict} \n {calclulate_f1(t2r_state_dict, 't2r')}")
-    print(f"\ne2e_tail:  {e2e_tail_state_dict} \n {calclulate_f1(e2e_tail_state_dict, 'e2e_tail')}")
-    print(f"\ne2e without rel:  {e2e_plain_state_dict} \n {calclulate_f1(e2e_plain_state_dict, 'e2e_plain')}")
-    logger.info(f"\nall:  {calclulate_f1(state_dict, 'all')}")
-    logger.info(f"\ne2e:  {calclulate_f1(e2e_state_dict, 'e2e')}")
-    logger.info(f"\nh2r:  {calclulate_f1(h2r_state_dict, 'h2r')}")
-    logger.info(f"\nt2r:  {calclulate_f1(t2r_state_dict, 't2r')}")
-    logger.info(f"\ne2e_tail:  {calclulate_f1(e2e_tail_state_dict, 'e2e_tail')}")
-    logger.info(f"\ne2e without rel:  {e2e_plain_state_dict} \n {calclulate_f1(e2e_plain_state_dict, 'e2e_plain')}")
+    # print(calculate_f1(state_dict))
+    all_metirc_results = calculate_f1(state_dict, 'all')
+    print(f"\nall:  {state_dict} \n {calculate_f1(state_dict, 'all')}")
+    print(f"\ne2e:  {e2e_state_dict} \n {calculate_f1(e2e_state_dict, 'e2e')}")
+    print(f"\nh2r:  {h2r_state_dict} \n {calculate_f1(h2r_state_dict, 'h2r')}")
+    print(f"\nt2r:  {t2r_state_dict} \n {calculate_f1(t2r_state_dict, 't2r')}")
+    print(f"\ne2e_tail:  {e2e_tail_state_dict} \n {calculate_f1(e2e_tail_state_dict, 'e2e_tail')}")
+    print(f"\ne2e without rel:  {e2e_plain_state_dict} \n {calculate_f1(e2e_plain_state_dict, 'e2e_plain')}")
+    logger.info(f"\nall:  {calculate_f1(state_dict, 'all')}")
+    logger.info(f"\ne2e:  {calculate_f1(e2e_state_dict, 'e2e')}")
+    logger.info(f"\nh2r:  {calculate_f1(h2r_state_dict, 'h2r')}")
+    logger.info(f"\nt2r:  {calculate_f1(t2r_state_dict, 't2r')}")
+    logger.info(f"\ne2e_tail:  {calculate_f1(e2e_tail_state_dict, 'e2e_tail')}")
+    logger.info(f"\ne2e without rel:  {e2e_plain_state_dict} \n {calculate_f1(e2e_plain_state_dict, 'e2e_plain')}")
     with open(path, "w") as wp:
         json.dump(extract_data, wp, indent=2, ensure_ascii=False)
     return all_metirc_results["all-prec"], all_metirc_results["all-recall"], all_metirc_results["all-f1"]
@@ -264,16 +264,22 @@ def unirel_span_extractor(tokenizer,
         gold_spo_text = set()
         # Extract golden triples with same tokenizer 
         for spo in spo_span_list:
-            rel_str = dataset.data_processor.idx2pred[spo[1]]
-            left_str = tokenizer.decode(input_ids[spo[0][0]+1:spo[0][1]+1])
-            right_str = tokenizer.decode(input_ids[spo[2][0]+1:spo[2][1]+1])
+            rel_str = dataset.data_processor.idx2pred[spo[1]]   # rel_str：关系类型的原名
+            left_str = tokenizer.decode(input_ids[spo[0][0]+1:spo[0][1]+1]) # 头实体mention
+            right_str = tokenizer.decode(input_ids[spo[2][0]+1:spo[2][1]+1])   # 尾实体mention
             gold_spo_text.add((left_str, rel_str, right_str))
         
         curr_data_idx += 1
 
         pred_spo_text = set()
+        # s2s: entity-entity(以start token为基准)
+        # s_h2r: entity-relation（以start token为基准）
+        # s_t2r: relation-entity（以start token为基准）
         s_h2r, s2s = get_e2r(head_pred, token_len)
         s_t2r, _ = get_e2r(head_pred.T, token_len)
+        # e2e: entity-entity(以end token为基准)
+        # e_h2r:entity-relation（以end token为基准）
+        # e_t2r:relation-entity（以end token为基准）
         e_h2r, e2e = get_e2r(tail_pred, token_len)
         e_t2r, _ = get_e2r(tail_pred.T, token_len)
         start2span, end2span = get_span_att(span_pred, token_len)
@@ -315,9 +321,9 @@ def unirel_span_extractor(tokenizer,
             "gold_spo_list": list(spo_list),
             "pred_spo_list": list(pred_spo_text),
         })
-    # print(calclulate_f1(state_dict))
-    all_metirc_results = calclulate_f1(state_dict, 'all')
-    print(f"\nall:  {state_dict} \n {calclulate_f1(state_dict, 'all')}")
+    # print(calculate_f1(state_dict))
+    all_metirc_results = calculate_f1(state_dict, 'all')
+    print(f"\nall:  {state_dict} \n {calculate_f1(state_dict, 'all')}")
     with open(path, "w") as wp:
         json.dump(extract_data, wp, indent=2, ensure_ascii=False)
     return all_metirc_results["all-prec"], all_metirc_results["all-recall"], all_metirc_results["all-f1"]

@@ -126,14 +126,14 @@ class UniRelSpanDataset(Dataset):
 
         self.pred_str = data_processor.pred_str
         self.pred_inputs = tokenizer.encode_plus(self.pred_str,
-                                                 add_special_tokens=False)
+                                                 add_special_tokens=False)  # encode方法只返回token ID列表，encode_plus方法返回模型需要的完整输入，包括input_ids、token_type_ids和attention_mask
 
     def __getitem__(self, idx):
         text = self.texts[idx]
         inputs = self.tokenizer.encode_plus(text,
                                             max_length=self.max_length,
                                             padding='max_length',
-                                            truncation=True)
+                                            truncation=True)    # 对应的 attention_mask 中，真实 token 的位置是 1，补齐的 PAD 部分是 0。
         token_len = self.max_length
         num_rels = self.num_rels
 

@@ -107,7 +107,7 @@ class UniRelDataProcessor(object):
         idx = 0
         self.pred_str = ""
         for k in self.pred2text:
-            self.pred2idx[k] = idx
+            self.pred2idx[k] = idx  # k是关系类型的原名
             self.pred_str += self.pred2text[k] + " "
             idx += 1
         self.pred_str = self.pred_str[:-1]
@@ -139,7 +139,7 @@ class UniRelDataProcessor(object):
                                  token_len=token_len,
                                  is_predict=True,
                                  data_nums=data_nums)
-
+    
     def _get_labels(self):
         label_num_dict = {}
         # if os.path.exists(self.label_map_cache_path):
@@ -226,19 +226,19 @@ class UniRelDataProcessor(object):
 
                 h_s, h_e = sub_span
                 t_s, t_e = obj_span
-                # Entity-Entity Interaction
+                # Entity-Entity Interaction # 这里head_matrix和end_matrix是在建立头尾实体之间的联系（因为一个实体可能包含多个token，因此分head token和tail token进行头尾实体之间的跨实体连接）【无向】
                 head_matrix[h_s+1][t_s+1] = 1
                 head_matrix[t_s+1][h_s+1] = 1
                 tail_matrix[h_e][t_e] = 1
                 tail_matrix[t_e][h_e] = 1
-                span_matrix[h_s+1][h_e] = 1
+                span_matrix[h_s+1][h_e] = 1  # 这里span_matrix记录了每个实体内部的跨度
                 span_matrix[h_e][h_s+1] = 1
                 span_matrix[t_s+1][t_e] = 1
                 span_matrix[t_e][t_s+1] = 1
-                # Subject-Relation Interaction
+                # Subject-Relation Interaction # 进行头实体和关系类型、尾实体和关系类型之间的连接（区分head token和tail token）[有向]
                 head_matrix[h_s+1][plus_token_pred_idx] = 1
                 tail_matrix[h_e][plus_token_pred_idx] = 1
-                span_matrix[h_s+1][plus_token_pred_idx] = 1
+                span_matrix[h_s+1][plus_token_pred_idx] = 1 # 这里span matrix记录了头实体的head token、end token与关系类型token之间的连接
                 span_matrix[h_e][plus_token_pred_idx] = 1
                 span_matrix[t_s+1][plus_token_pred_idx] = 1
                 span_matrix[t_e][plus_token_pred_idx] = 1
@@ -265,10 +265,10 @@ class UniRelDataProcessor(object):
                 e2e_set.add((t_e, h_e))
 
             outputs["text"].append(text)
-            outputs["spo_list"].append(list(spo_list))
-            outputs["spo_span_list"].append(list(spo_span_list))
-            outputs["head_label"].append(head_matrix)
-            outputs["tail_label"].append(tail_matrix)
+            outputs["spo_list"].append(list(spo_list)) #[（头实体mention，关系类型原名，尾实体mention）]
+            outputs["spo_span_list"].append(list(spo_span_list)) #[(头实体span, 关系类型id， 尾实体span)]
+            outputs["head_label"].append(head_matrix) # 以spot的head token为基准的 实体-实体 与 实体-关系连接
+            outputs["tail_label"].append(tail_matrix) # 以spot的tail token为基准的 实体-实体 与 实体-关系连接
             outputs["span_label"].append(span_matrix)
 
             data_count += 1

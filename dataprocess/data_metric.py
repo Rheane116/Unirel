@@ -25,7 +25,7 @@ def unirel_metric(p: EvalPrediction):
     }
 
 def unirel_span_metric(p: EvalPrediction):
-    head_labels, tail_labels, span_labels = p.label_ids
+    head_labels, tail_labels, span_labels = p.label_ids # 每一个的shape:[num_samples, seq_len, seq_len]
     head_preds, tail_preds, span_preds = p.predictions
     head_acc, head_recall, head_f1, _ = precision_recall_fscore_support(
         y_pred=head_preds.reshape(-1),
@@ -52,4 +52,6 @@ def unirel_span_metric(p: EvalPrediction):
         "span_acc": span_acc,
         "span_recall": span_recall,
         "span_f1": span_f1,
+        "avg_f1": (head_f1 + tail_f1 + span_f1) / 3
     }
+
