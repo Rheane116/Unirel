@@ -290,7 +290,7 @@ class BertEmbeddings(nn.Module):
 
         seq_length = input_shape[1]
 
-        if position_ids is None:
+        if position_ids is None:    # 从0到seq_len - 1
             position_ids = self.position_ids[:, past_key_values_length : seq_length + past_key_values_length]
 
         # Setting the token_type_ids to the registered buffer in constructor where it is all zeros, which usually occurs
@@ -305,8 +305,8 @@ class BertEmbeddings(nn.Module):
                 token_type_ids = torch.zeros(input_shape, dtype=torch.long, device=self.position_ids.device)
 
         if inputs_embeds is None:
-            inputs_embeds = self.word_embeddings(input_ids)
-        token_type_embeddings = self.token_type_embeddings(token_type_ids)
+            inputs_embeds = self.word_embeddings(input_ids) # inputs_embeds的shape: [bsz, seq_len, hidden_size]
+        token_type_embeddings = self.token_type_embeddings(token_type_ids)  # token_type_embeddings的shape: [bsz, seq_len, hidden_size]
 
         embeddings = inputs_embeds + token_type_embeddings
         if self.position_embedding_type == "absolute":
@@ -362,7 +362,7 @@ class BertSelfAttention(nn.Module):
         output_attentions=False,
         output_attentions_scores=False,
     ):
-        mixed_query_layer = self.query(hidden_states)
+        mixed_query_layer = self.query(hidden_states)   # hidden_states的shape: [bsz, seq_len, hidden_size]
         batch_size, token_len, emb_size = hidden_states.size()
         if self.is_prompt_rel:
             re_embedding = self.rel_embedding(torch.tensor(range(0, self.num_rels)).to(hidden_states.device))
@@ -433,10 +433,10 @@ class BertSelfAttention(nn.Module):
                 rel_attention_mask = torch.zeros(self.num_rels).to(hidden_states.device).unsqueeze(0).unsqueeze(0).unsqueeze(0).repeat(batch_size, 1, 1, 1)
                 attention_scores = attention_scores + torch.cat((attention_mask, rel_attention_mask), -1)
             else:
-                attention_scores = attention_scores + attention_mask
+                attention_scores = attention_scores + attention_mask    # attention_scores的shape: [bsz, num_heads, seq_len, seq_len]
 
         # Normalize the attention scores to probabilities.
-        attention_probs = nn.Softmax(dim=-1)(attention_scores)
+        attention_probs = nn.Softmax(dim=-1)(attention_scores)  # 对attention_scores的最后一维进行softmax归一化
 
         # This is actually dropping out entire tokens to attend to, which might
         # seem a bit unusual, but is taken from the original Transformer paper.
@@ -446,10 +446,10 @@ class BertSelfAttention(nn.Module):
         if head_mask is not None:
             attention_probs = attention_probs * head_mask
 
-        context_layer = torch.matmul(attention_probs, value_layer)
+        context_layer = torch.matmul(attention_probs, value_layer)# attention_probs的shape:[bsz,num_heads,seq_len,seq_len],value_layer的shape:[bsz, num_heads, seq_len, hidden_size_per_head], context_layer的shape:[bsz, num_heads, seq_len, hidden_size_per_head]
 
-        context_layer = context_layer.permute(0, 2, 1, 3).contiguous()
-        new_context_layer_shape = context_layer.size()[:-2] + (self.all_head_size,)
+        context_layer = context_layer.permute(0, 2, 1, 3).contiguous()  # 变换后的context_layer的shape: [bsz, seq_len, num_heads, hidden_size_per_head]
+        new_context_layer_shape = context_layer.size()[:-2] + (self.all_head_size,) # new_context_layer的shape: [bsz, seq_len, hidden_size]
         context_layer = context_layer.view(*new_context_layer_shape)
 
         if output_attentions and output_attentions_scores:
@@ -463,13 +463,13 @@ class BertSelfAttention(nn.Module):
 
         if self.is_decoder:
             outputs = outputs + (past_key_value,)
-        return outputs
+        return outputs  # outputs中: context_layer([bsz, seq_len, hidden_size]), attention_scores([bsz, num_heads, seq_len, seq_len])
 
 
 class BertSelfOutput(nn.Module):
     def __init__(self, config):
         super().__init__()
-        self.dense = nn.Linear(config.hidden_size, config.hidden_size)
+        self.dense = nn.Linear(config.hidden_size, config.hidden_size)  # 前馈网络（通常来说，中间层维度扩大4倍，输出层恢复原有尺寸）
         self.LayerNorm = nn.LayerNorm(config.hidden_size, eps=config.layer_norm_eps)
         self.dropout = nn.Dropout(config.hidden_dropout_prob)
 
@@ -528,14 +528,14 @@ class BertAttention(nn.Module):
         )
         attention_output = self.output(self_outputs[0], hidden_states)
         outputs = (attention_output,) + self_outputs[1:]  # add attentions if we output them
-        return outputs
+        return outputs  # outputs[0]：该注意力层输出的隐藏向量[bsz, seq_len, hidden_size]； outputs[1]：该注意力层输出的注意力矩阵([bsz, num_heads, seq_len, seq_len])
 
-
+# 这是一个 BERT 中间层（前馈网络的第一部分） 的实现。
 class BertIntermediate(nn.Module):
     def __init__(self, config):
         super().__init__()
         self.dense = nn.Linear(config.hidden_size, config.intermediate_size)
-        if isinstance(config.hidden_act, str):
+        if isinstance(config.hidden_act, str):  # 这里的激活函数是gelu
             self.intermediate_act_fn = ACT2FN[config.hidden_act]
         else:
             self.intermediate_act_fn = config.hidden_act
@@ -595,7 +595,7 @@ class BertLayer(nn.Module):
             output_attentions=output_attentions,
             output_attentions_scores=output_attentions_scores,
             past_key_value=self_attn_past_key_value,
-        )
+        )   # self_attention_outputs[0]：该注意力层输出的隐藏向量[bsz, seq_len, hidden_size]； self_attention_outputs[1]：该注意力层输出的注意力矩阵([bsz, num_heads, seq_len, seq_len])
         attention_output = self_attention_outputs[0]
 
         # if decoder, the last output is tuple of self-attn cache
@@ -674,7 +674,7 @@ class BertEncoder(nn.Module):
         all_cross_attentions = () if output_attentions and self.config.add_cross_attention else None
 
         next_decoder_cache = () if use_cache else None
-        for i, layer_module in enumerate(self.layer):
+        for i, layer_module in enumerate(self.layer):   # layer_module的类： BertLayer
             if output_hidden_states:
                 all_hidden_states = all_hidden_states + (hidden_states,)
 
@@ -706,14 +706,14 @@ class BertEncoder(nn.Module):
             else:
                 layer_outputs = layer_module(
                     hidden_states,
-                    attention_mask,
+                    attention_mask, # attention_mask的shape: [bsz, 1, 1, seq_len]
                     layer_head_mask,
                     encoder_hidden_states,
                     encoder_attention_mask,
                     past_key_value,
-                    output_attentions,
-                    output_attentions_scores,
-                )
+                    output_attentions,  # 布尔型
+                    output_attentions_scores,   # 布尔型
+                )   # [0]:隐藏向量， [1]: 注意力矩阵
 
             hidden_states = layer_outputs[0]
             if use_cache:
@@ -724,7 +724,7 @@ class BertEncoder(nn.Module):
                 if self.config.add_cross_attention:
                     all_cross_attentions = all_cross_attentions + (layer_outputs[2],)
             elif output_attentions_scores and not output_attentions:
-                all_self_attentions_scores = all_self_attentions_scores + (layer_outputs[1],)
+                all_self_attentions_scores = all_self_attentions_scores + (layer_outputs[1],)   # 加上该层的注意力矩阵
                 if self.config.add_cross_attention:
                     all_cross_attentions = all_cross_attentions + (layer_outputs[2],)
             elif output_attentions and not output_attentions_scores:
@@ -733,7 +733,7 @@ class BertEncoder(nn.Module):
                     all_cross_attentions = all_cross_attentions + (layer_outputs[2],)
 
         if output_hidden_states:
-            all_hidden_states = all_hidden_states + (hidden_states,)
+            all_hidden_states = all_hidden_states + (hidden_states,)    # hidden_states: Bert encoder最后一层输出的隐藏向量
 
         if not return_dict:
             return tuple(
@@ -749,11 +749,11 @@ class BertEncoder(nn.Module):
                 if v is not None
             )
         return BaseModelOutputWithPastAndCrossAttentions(
-            last_hidden_state=hidden_states,
+            last_hidden_state=hidden_states,    # hidden_states: Bert encoder最后一层输出的隐藏向量
             past_key_values=next_decoder_cache,
             hidden_states=all_hidden_states,
             attentions=all_self_attentions,
-            attentions_scores=all_self_attentions_scores,
+            attentions_scores=all_self_attentions_scores,   # attentions_scores：Bert encoder每一层输出的注意力矩阵
             cross_attentions=all_cross_attentions,
         )
 
@@ -1080,14 +1080,14 @@ class BertModel(BertPreTrainedModel):
         if input_ids is not None and inputs_embeds is not None:
             raise ValueError("You cannot specify both input_ids and inputs_embeds at the same time")
         elif input_ids is not None:
-            input_shape = input_ids.size()
+            input_shape = input_ids.size()  # [bsz, seq_len]
         elif inputs_embeds is not None:
             input_shape = inputs_embeds.size()[:-1]
         else:
             raise ValueError("You have to specify either input_ids or inputs_embeds")
 
         batch_size, seq_length = input_shape
-        device = input_ids.device if input_ids is not None else inputs_embeds.device
+        device = input_ids.device if input_ids is not None else inputs_embeds.device    # device(type='cuda', index=0)
 
         # past_key_values_length
         past_key_values_length = past_key_values[0][0].shape[2] if past_key_values is not None else 0
@@ -1104,9 +1104,8 @@ class BertModel(BertPreTrainedModel):
                 token_type_ids = torch.zeros(input_shape, dtype=torch.long, device=device)
 
         # We can provide a self-attention mask of dimensions [batch_size, from_seq_length, to_seq_length]
-        # ourselves in which case we just need to make it broadcastable to all heads.
-        extended_attention_mask: torch.Tensor = self.get_extended_attention_mask(attention_mask, input_shape, device)
-
+        # ourselves in which case we just need to make it broadcastable to all heads. # Transformer 的 Attention 机制需要一个形状为：[batch_size, num_heads, from_seq_len, to_seq_len]的广播后的attention mask，并且把 0 的地方变成一个很大的负数（通常是 -10000），让 softmax 时自动忽略。
+        extended_attention_mask: torch.Tensor = self.get_extended_attention_mask(attention_mask, input_shape, device)   # attention_mask的shape:[bsz, max_len+2+num_rels]; extended_attention_mask的shape: [bsz, 1, 1, max_len+2+num_rels] ?为什么
         # If a 2D or 3D attention mask is provided for the cross-attention
         # we need to make broadcastable to [batch_size, num_heads, seq_length, seq_length]
         if self.config.is_decoder and encoder_hidden_states is not None:
@@ -1131,7 +1130,7 @@ class BertModel(BertPreTrainedModel):
             token_type_ids=token_type_ids,
             inputs_embeds=inputs_embeds,
             past_key_values_length=past_key_values_length,
-        )
+        )   # embedding_output的shape：[bsz, seq_len, hidden_size]
         encoder_outputs = self.encoder(
             embedding_output,
             attention_mask=extended_attention_mask,

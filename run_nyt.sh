@@ -1,4 +1,5 @@
-export CUDA_VISIBLE_DEVICES=6
+export CUDA_VISIBLE_DEVICES="0"
+export WANDB_DISABLED=true
 python3 run.py \
     --task_name UniRel \
     --max_seq_length 100 \
@@ -6,22 +7,26 @@ python3 run.py \
     --per_device_eval_batch_size 12 \
     --learning_rate 3e-5 \
     --num_train_epochs 100 \
-    --logging_dir ./tb_logs \
+    --logging_dir ./logs \
     --logging_steps 50 \
     --eval_steps 5000000 \
     --save_steps 5000 \
-    --evaluation_strategy steps \
+    --evaluation_strategy epoch \
+    --save_strategy epoch \
+    --logging_strategy epoch \
     --warmup_ratio 0.1 \
     --model_dir ./bert-base-cased/ \
     --output_dir ./output/nyt \
     --overwrite_output_dir \
-    --dataset_dir YourDataDir \
+    --dataset_dir dataset \
     --dataloader_pin_memory \
     --dataloader_num_workers 4 \
     --lr_scheduler_type cosine \
     --seed 2023 \
-    --do_test_all_checkpoints\
     --dataset_name nyt \
     --test_data_type unirel_span \
     --threshold 0.5 \
-    --do_train
+    --do_train \
+    --save_total_limit 1\
+    --metric_for_best_model all-f1\
+    --greater_is_better true &> ./logs/nyt.log

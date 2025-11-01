@@ -61,25 +61,25 @@ class UniRelModel(BertPreTrainedModel):
         span_logits = None
         # 
         if not self.config.is_separate_ablation:
-            # Encoding the sentence and relations simultaneously, and using the inside Attention score
+            # Encoding the sentence and relations simultaneously, and using the inside Attention score  # 继承BertPreTrainedModel
             outputs = self.bert(
-                            input_ids=input_ids,
-                            attention_mask=attention_mask,
-                            token_type_ids=token_type_ids,
-                            position_ids=position_ids,
-                            head_mask=head_mask,
-                            inputs_embeds=inputs_embeds,
-                            output_attentions=False,
-                            output_attentions_scores=True,
-                            output_hidden_states=output_hidden_states,
-                            return_dict=return_dict)
-            attentions_scores = outputs.attentions_scores[-1]
-            BATCH_SIZE, ATT_HEADS, ATT_LEN, _ = attentions_scores.size()
+                            input_ids=input_ids,    # shape:[bsz, max_seq_len + num_rels + 2]
+                            attention_mask=attention_mask,  # shape:[bsz, max_seq_len + num_rels + 2]，指定哪些tokens参与attention计算
+                            token_type_ids=token_type_ids, # 用于bert的segment_embedding,这里是将text与rel_type进行了分隔，前者为0，后者为1
+                            position_ids=position_ids,  # position_embedding的索引，默认情况下bert会默认生成0,1,2...
+                            head_mask=head_mask,    # shape:[num_layers, num_attention_heads]， 控制哪些attention head参与计算
+                            inputs_embeds=inputs_embeds, # shape:[bsz, seq_len, hidden_size]，如果不想输入Input_ids而是直接输入embeddings可以用这个参数
+                            output_attentions=False,    # 是否返回每一层的attention权重矩阵
+                            output_attentions_scores=True,  # 定制化参数（见modify_bert.py）
+                            output_hidden_states=output_hidden_states,  # 是否返回每一层的hidden states
+                            return_dict=return_dict)    # 控制返回结果的格式
+            attentions_scores = outputs.attentions_scores[-1]   # outputs.attention_scores的shape: 12(num_layers) * [bsz, num_heads, seq_len, seq_len]  # 这里是取最后一个bert层的注意力矩阵(注意attention_scores是未进行softmax的原始分数)
+            BATCH_SIZE, ATT_HEADS, ATT_LEN, _ = attentions_scores.size()    # attentions_scores的shape: [bsz, num_heads, seq_len, seq_len]
             ATT_LAYERS = len(attentions_scores)
-            if self.config.test_data_type == "unirel_span":
+            if self.config.test_data_type == "unirel_span": # 将 12 个注意力头分为 3 组，对每组注意力矩阵取平均以提取不同特征，对应head、tail和span
                 head_logits = nn.Sigmoid()(
                         attentions_scores[:, :4, :, :].mean(1)
-                    )
+                    )   # head_logits的shape: [bsz, seq_len, seq_len] (少了第1维)
                 tail_logits = nn.Sigmoid()(
                         attentions_scores[:, 4:8, :, :].mean(1)
                     )
